@@ -18,10 +18,11 @@ import Typography from '@mui/material/Typography';
 interface IProps {
 	drivers: Array<ILapDriver>;
 	title: string;
+	defaultVisible?: Array<string>;
 }
 
 // Sector times and lap-by-lap pace from the ams2_stats addon's per-lap data
-const LapAnalysis = ({drivers, title}: IProps) => {
+const LapAnalysis = ({drivers, title, defaultVisible}: IProps) => {
 	const rows = useMemo(() => sectorRows(drivers), [drivers]);
 	const {series, min, max} = useMemo(() => lapSeries(drivers), [drivers]);
 
@@ -70,7 +71,7 @@ const LapAnalysis = ({drivers, title}: IProps) => {
 				</Table>
 			</TableContainer>
 
-			<LapChart series={series} min={min} max={max} subtitle="Lap times (valid laps; click a name to hide or show it)" />
+			<LapChart series={series} min={min} max={max} defaultVisible={defaultVisible} subtitle="Lap times (valid laps; click a name to hide or show it)" />
 		</Box>
 	);
 };

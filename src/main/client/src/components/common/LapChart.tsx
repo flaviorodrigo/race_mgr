@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {useTheme} from '@mui/material/styles';
 
 import {formatLap, ISeries} from '../../utils/sectors';
@@ -14,12 +14,25 @@ interface IProps {
 	min: number;
 	max: number;
 	subtitle?: string;
+	defaultVisible?: Array<string>;
 }
 
+const initialHidden = (series: Array<ISeries>, defaultVisible?: Array<string>) => {
+	if (!defaultVisible || defaultVisible.length === 0) {
+		return [];
+	}
+
+	return series.filter(s => !defaultVisible.includes(s.name)).map(s => s.name);
+};
+
 // Shared SVG lap-time evolution chart with clickable driver toggles
-const LapChart = ({series, min, max, subtitle}: IProps) => {
+const LapChart = ({series, min, max, subtitle, defaultVisible}: IProps) => {
 	const theme = useTheme();
-	const [hidden, setHidden] = useState<Array<string>>([]);
+	const [hidden, setHidden] = useState<Array<string>>(() => initialHidden(series, defaultVisible));
+
+	useEffect(() => {
+		setHidden(initialHidden(series, defaultVisible));
+	}, [series, defaultVisible]);
 
 	if (series.length === 0) {
 		return null;
@@ -63,9 +76,16 @@ const LapChart = ({series, min, max, subtitle}: IProps) => {
 										points={s.points.map(p => `${x(p.lap).toFixed(1)},${y(p.time).toFixed(1)}`).join(' ')} />
 								)}
 								{s.points.map(p => (
-									<circle key={p.lap} cx={x(p.lap)} cy={y(p.time)} r="3.5" fill={color}>
-										<title>{`${s.name} · Lap ${p.lap}: ${formatLap(p.time)}`}</title>
-									</circle>
+									<g key={p.lap}>
+										<circle cx={x(p.lap)} cy={y(p.time)} r="3.5" fill={color}>
+											<title>{`${s.name} · Lap ${p.lap}${p.position ? ` (P${p.position})` : ''}: ${formatLap(p.time)}`}</title>
+										</circle>
+										{p.position !== null && p.position !== undefined && p.position > 0 && (
+											<text x={x(p.lap)} y={y(p.time) - 6} fontSize="9" fontWeight="600" textAnchor="middle" fill={color}>
+												{`P${p.position}`}
+											</text>
+										)}
+									</g>
 								))}
 							</g>
 						);

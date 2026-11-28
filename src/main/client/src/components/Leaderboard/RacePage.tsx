@@ -179,8 +179,20 @@ const RacePage = () => {
 				</TableContainer>
 			</>}
 
-			{race.drivers && race.drivers.length > 0 && <LapAnalysis drivers={race.drivers} title="Race pace" />}
-			{race.qualifyingDrivers && race.qualifyingDrivers.length > 0 && <LapAnalysis drivers={race.qualifyingDrivers} title="Qualifying pace" />}
+			{race.drivers && race.drivers.length > 0 && (
+				<LapAnalysis
+					drivers={race.drivers}
+					title="Race pace"
+					defaultVisible={results.filter(r => r.isPlayer || r.finishPosition === 1).map(r => r.driverName)}
+				/>
+			)}
+			{race.qualifyingDrivers && race.qualifyingDrivers.length > 0 && (
+				<LapAnalysis
+					drivers={race.qualifyingDrivers}
+					title="Qualifying pace"
+					defaultVisible={(race.qualifyingResults ?? []).filter((r, idx) => r.isPlayer || idx === 0).map(r => r.driverName)}
+				/>
+			)}
 
 			<Box sx={{display: 'flex', gap: 2}}>
 				<Link component={RouterLink} to="/races">Back to races</Link>

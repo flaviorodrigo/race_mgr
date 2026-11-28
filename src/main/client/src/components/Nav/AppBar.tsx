@@ -252,6 +252,25 @@ const DashboardContent = () => {
 	const [mobileOpen, setMobileOpen] = React.useState(false);
 	// Start from the session marker so a reload on an admin page doesn't bounce to the login page first
 	const [isAuthenticated, setIsAuthenticated] = React.useState(() => new RaceMgrApi().hasSession());
+	const [currentUser, setCurrentUser] = React.useState<{username: string, role: string} | null>(null);
+
+	React.useEffect(() => {
+		if (!isAuthenticated) {
+			setCurrentUser(null);
+
+			return;
+		}
+
+		const rmApi = new RaceMgrApi();
+		rmApi.makeApiCall({url: `${rmApi.getBaseApiUrl()}/admin/me`, method: 'get'})
+			.then(res => {
+				const me = res?.data?.data;
+				if (me?.username) {
+					setCurrentUser({username: me.username, role: me.role ?? ''});
+				}
+			})
+			.catch(() => setCurrentUser(null));
+	}, [isAuthenticated]);
 
 	React.useEffect(() => {
 		dispatch(getServerStatus());
@@ -353,6 +372,27 @@ const DashboardContent = () => {
 							<IconButton color="inherit" aria-label="Login" component={RouterLink} to="/login">
 								<LoginIcon />
 							</IconButton>
+						</Tooltip>
+						}
+
+						{isAuthenticated && currentUser
+						&& <Tooltip title={`Signed in as ${currentUser.username}${currentUser.role ? ` (${currentUser.role})` : ''}`}>
+							<Chip
+								size="small"
+								variant="outlined"
+								icon={<PersonIcon sx={{fontSize: 16, color: 'inherit !important'}} />}
+								label={currentUser.role ? `${currentUser.username} · ${currentUser.role}` : currentUser.username}
+								sx={{
+									ml: 1,
+									mr: 0.5,
+									color: 'inherit',
+									bgcolor: 'rgba(0, 0, 0, 0.22)',
+									borderColor: 'rgba(255, 255, 255, 0.28)',
+									fontWeight: 500,
+									maxWidth: {xs: 140, sm: 260},
+									display: {xs: 'none', sm: 'inline-flex'},
+								}}
+							/>
 						</Tooltip>
 						}
 

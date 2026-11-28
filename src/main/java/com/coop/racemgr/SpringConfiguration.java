@@ -6,6 +6,7 @@ import com.coop.racemgr.notify.DiscordNotifier;
 import com.coop.racemgr.notify.SteamServerCheck;
 import com.coop.racemgr.repositories.RaceMgrConfigRepository;
 import com.coop.racemgr.repositories.RaceRepository;
+import com.coop.racemgr.stats.GameServerLookup;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,6 +33,9 @@ public class SpringConfiguration {
     @Autowired
     private SteamServerCheck steamServerCheck;
 
+    @Autowired
+    private GameServerLookup gameServerLookup;
+
     private Boolean lastOnline;
     private int disagreements;
     private boolean pendingSteamCheck;
@@ -45,7 +49,7 @@ public class SpringConfiguration {
     @Scheduled(fixedDelay = 1000)
     public void scheduleRaceEventProcessing() {
         try {
-            new RaceEventProcessor(raceRepository, raceMgrConfigRepository, discordNotifier).processRaces();
+            new RaceEventProcessor(raceRepository, raceMgrConfigRepository, discordNotifier, gameServerLookup).processRaces();
         } catch (Exception e) {
             logger.warn("Race event processing failed: " + e);
         }

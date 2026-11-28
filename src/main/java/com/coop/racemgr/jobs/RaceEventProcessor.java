@@ -6,7 +6,9 @@ import com.coop.racemgr.model.Race;
 import com.coop.racemgr.repositories.RaceMgrConfigRepository;
 import com.coop.racemgr.repositories.RaceRepository;
 import com.coop.racemgr.notify.DiscordNotifier;
+import com.coop.racemgr.stats.AiPilotConverter;
 import com.coop.racemgr.stats.Ams2StatsSource;
+import com.coop.racemgr.stats.GameServerLookup;
 import com.coop.racemgr.notify.RaceAnnouncement;
 import com.coop.racemgr.utils.RacemgrUtils;
 import org.apache.logging.log4j.LogManager;
@@ -20,6 +22,7 @@ public class RaceEventProcessor {
     private RaceMgrConfigRepository raceMgrConfigRepository;
     private GameServerProxy gameServerProxy;
     private DiscordNotifier notifier;
+    private GameServerLookup gameServerLookup;
     private static volatile boolean warnedNotConfigured = false;
     private static volatile long lastAms2Warning = 0;
 
@@ -27,11 +30,16 @@ public class RaceEventProcessor {
 
     // @FIXME: Figure out how to autowire these
     public RaceEventProcessor(RaceRepository raceRepository, RaceMgrConfigRepository raceMgrConfigRepository) {
-        this(raceRepository, raceMgrConfigRepository, null);
+        this(raceRepository, raceMgrConfigRepository, null, null);
     }
 
     public RaceEventProcessor(RaceRepository raceRepository, RaceMgrConfigRepository raceMgrConfigRepository, DiscordNotifier notifier) {
+        this(raceRepository, raceMgrConfigRepository, notifier, null);
+    }
+
+    public RaceEventProcessor(RaceRepository raceRepository, RaceMgrConfigRepository raceMgrConfigRepository, DiscordNotifier notifier, GameServerLookup gameServerLookup) {
         this.notifier = notifier;
+        this.gameServerLookup = gameServerLookup;
         this.gameServerProxy = new GameServerProxy();
         this.raceRepository = raceRepository;
         this.raceMgrConfigRepository = raceMgrConfigRepository;
@@ -67,14 +75,15 @@ public class RaceEventProcessor {
         }
 
         try {
-            RaceAnnouncement.prepare(race, System.currentTimeMillis() / 1000).ifPresent(p -> {
+            Race converted = AiPilotConverter.convertedCopy(race, gameServerLookup);
+            RaceAnnouncement.prepare(converted, System.currentTimeMillis() / 1000).ifPresent(p -> {
                 String track = null;
                 try {
                     track = trackName(p.trackId());
                 } catch (Exception e) {
                     // The announcement is still useful without the track name
                 }
-                notifier.raceFinished(track, 0, p.results());
+                notifier.raceFinished(p.raceId(), track, 0, p.results(), p.humanLaps());
             });
         } catch (Exception e) {
             logger.warn("Could not announce a race: " + e);

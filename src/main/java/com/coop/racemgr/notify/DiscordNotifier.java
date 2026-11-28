@@ -5,9 +5,14 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 
 import java.net.URI;
@@ -39,6 +44,7 @@ public class DiscordNotifier {
     private static final int COLOR_GREY = 0x757575;
 
     private final URI webhook;
+    private final String publicUrl;
     private final RestClient client = RestClient.builder()
             .requestFactory(factory())
             .build();
@@ -50,12 +56,18 @@ public class DiscordNotifier {
     private volatile long lastFailureLog;
 
     @Autowired
-    public DiscordNotifier(@Value("${RM_DISCORD_WEBHOOK_URL:}") String url) {
-        this(url, true);
+    public DiscordNotifier(@Value("${RM_DISCORD_WEBHOOK_URL:}") String url,
+                           @Value("${RM_PUBLIC_URL:}") String publicUrl) {
+        this(url, publicUrl, true);
     }
 
     // Tests point this at a local server
     DiscordNotifier(String url, boolean onlyDiscordHosts) {
+        this(url, "", onlyDiscordHosts);
+    }
+
+    DiscordNotifier(String url, String publicUrl, boolean onlyDiscordHosts) {
+        this.publicUrl = normalizePublicUrl(publicUrl);
         URI parsed = null;
         if (url != null && !url.isBlank()) {
             parsed = parse(url.trim(), onlyDiscordHosts);
@@ -85,6 +97,17 @@ public class DiscordNotifier {
         }
     }
 
+    private static String normalizePublicUrl(String url) {
+        if (url == null || url.isBlank()) {
+            return "";
+        }
+        String trimmed = url.trim();
+        while (trimmed.endsWith("/")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        }
+        return trimmed;
+    }
+
     public boolean isEnabled() {
         return webhook != null;
     }
@@ -94,6 +117,10 @@ public class DiscordNotifier {
     public record RotationRound(String track, String vehicleClass, Integer raceLaps, Integer qualifyMinutes, Integer aiDifficulty) {}
 
     public void raceFinished(String track, int rounds, List<Result> results) {
+        raceFinished(null, track, rounds, results, List.of());
+    }
+
+    public void raceFinished(String raceId, String track, int rounds, List<Result> results, List<LapChartRenderer.DriverSeries> humanLaps) {
         if (!isEnabled() || results.isEmpty()) {
             return;
         }
@@ -108,7 +135,26 @@ public class DiscordNotifier {
                 .min(java.util.Comparator.comparingLong(Result::fastestLapMillis))
                 .ifPresent(r -> text.append("\n⏱ Fastest lap: ").append(clean(r.name())).append(' ').append(lap(r.fastestLapMillis())));
 
-        post(embed("Race finished" + (track == null ? "" : " · " + clean(track)), text.toString().trim(), COLOR_RED));
+        String raceUrl = (!publicUrl.isEmpty() && raceId != null && !raceId.isBlank())
+                ? publicUrl + "/race/" + raceId
+                : null;
+        if (raceUrl != null) {
+            text.append("\n\n").append("[View race in Race Manager](").append(raceUrl).append(')');
+        }
+
+        byte[] chartPng = LapChartRenderer.renderPng(humanLaps);
+        Map<String, Object> payload = embed("Race finished" + (track == null ? "" : " · " + clean(track)), text.toString().trim(), COLOR_RED);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> embedObj = ((List<Map<String, Object>>) payload.get("embeds")).get(0);
+        if (raceUrl != null) {
+            embedObj.put("url", raceUrl);
+        }
+        if (chartPng != null) {
+            embedObj.put("image", Map.of("url", "attachment://lap-chart.png"));
+            postMultipart(payload, "lap-chart.png", chartPng);
+        } else {
+            post(payload);
+        }
     }
 
     public void serverState(boolean online) {
@@ -220,6 +266,36 @@ public class DiscordNotifier {
                         .body(RacemgrUtils.JSON.writeValueAsString(payload)).retrieve().toBodilessEntity();
             } catch (Exception e) {
                 // Discord rate limits and outages happen: log now and then, never throw
+                long now = System.currentTimeMillis();
+                if (now - lastFailureLog > 60_000) {
+                    lastFailureLog = now;
+                    logger.warn("Could not post to Discord: " + e.getClass().getSimpleName());
+                }
+            }
+        });
+    }
+
+    private void postMultipart(Map<String, Object> payload, String filename, byte[] pngBytes) {
+        sender.execute(() -> {
+            try {
+                MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+                HttpHeaders jsonHeaders = new HttpHeaders();
+                jsonHeaders.setContentType(MediaType.APPLICATION_JSON);
+                body.add("payload_json", new HttpEntity<>(RacemgrUtils.JSON.writeValueAsString(payload), jsonHeaders));
+
+                HttpHeaders fileHeaders = new HttpHeaders();
+                fileHeaders.setContentType(MediaType.IMAGE_PNG);
+                ByteArrayResource resource = new ByteArrayResource(pngBytes) {
+                    @Override
+                    public String getFilename() {
+                        return filename;
+                    }
+                };
+                body.add("files[0]", new HttpEntity<>(resource, fileHeaders));
+
+                client.post().uri(webhook).contentType(MediaType.MULTIPART_FORM_DATA)
+                        .body(body).retrieve().toBodilessEntity();
+            } catch (Exception e) {
                 long now = System.currentTimeMillis();
                 if (now - lastFailureLog > 60_000) {
                     lastFailureLog = now;

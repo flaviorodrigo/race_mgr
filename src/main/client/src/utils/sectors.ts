@@ -38,7 +38,7 @@ export const sectorRows = (drivers: Array<ILapDriver> = []): Array<ISectorRow> =
 
 export interface ISeries {
 	name: string,
-	points: Array<{lap: number, time: number}>,
+	points: Array<{lap: number, time: number, position?: number | null}>,
 }
 
 // Lap times for a chart: valid laps only, and nothing slower than 12% over the typical lap, so one spin or pit
@@ -54,7 +54,7 @@ export const lapSeries = (drivers: Array<ILapDriver> = []): {series: Array<ISeri
 	const limit = median * 1.12;
 	const series = list.map(d => ({
 		name: d.name,
-		points: lapsOf(d).filter(l => l.valid && typeof l.time === 'number' && l.time > 0 && l.time <= limit).map(l => ({lap: l.lap, time: l.time as number})),
+		points: lapsOf(d).filter(l => l.valid && typeof l.time === 'number' && l.time > 0 && l.time <= limit).map(l => ({lap: l.lap, time: l.time as number, position: l.position ?? null})),
 	})).filter(s => s.points.length > 0);
 	const times = series.flatMap(s => s.points.map(p => p.time));
 	return {series, min: Math.min(...times), max: Math.max(...times)};

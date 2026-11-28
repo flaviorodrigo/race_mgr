@@ -180,4 +180,50 @@ class DiscordNotifierTest {
                 .contains("2. Suzuka GP — Formula Classic Gen 4 (12L, Q 10m, AI 92)")
                 .contains("Applied live to the running server.");
     }
+
+    @Test
+    void postsRaceFinishedWithHumanLapChartAndLink() throws Exception {
+        var notifier = new DiscordNotifier("http://127.0.0.1:" + server.getAddress().getPort() + "/api/webhooks/1/token", "https://race.example.com/", false);
+        var humanLaps = List.of(new LapChartRenderer.DriverSeries("McRod", List.of(
+                new LapChartRenderer.LapPoint(1, 95_123, 2),
+                new LapChartRenderer.LapPoint(2, 94_456, 1)
+        )));
+        notifier.raceFinished("race-123", "Interlagos", 1, List.of(
+                new DiscordNotifier.Result("McRod", 1, 94_456L)
+        ), humanLaps);
+        assertThat(notifier.drain(5)).isTrue();
+
+        assertThat(bodies).hasSize(1);
+        assertThat(bodies.get(0))
+                .contains("Race finished · Interlagos")
+                .contains("https://race.example.com/race/race-123")
+                .contains("attachment://lap-chart.png")
+                .contains("lap-chart.png");
+    }
+
+    @Test
+    void extractsHumanLapsOnlyForDiscordChart() {
+        long now = 1_800_000_000L;
+        var race = new Race();
+        race.setRace_id("race-456");
+        race.setFinished(true);
+        race.setEnd_time(String.valueOf(now - 60));
+        race.setSetup(Map.of("TrackId", 42));
+        race.setStages(Map.of("race1", Map.of(
+                "results", List.of(
+                        Map.of("name", "Ayrton Senna", "is_player", false, "attributes", Map.of("RacePosition", 1, "State", "Finished")),
+                        Map.of("name", "McRod", "is_player", true, "attributes", Map.of("RacePosition", 2, "State", "Finished"))
+                ),
+                "drivers", List.of(
+                        Map.of("name", "Ayrton Senna", "laps", List.of(Map.of("lap", 1, "time", 90000, "valid", true, "position", 1))),
+                        Map.of("name", "McRod", "laps", List.of(Map.of("lap", 1, "time", 91000, "valid", true, "position", 2)))
+                )
+        )));
+        var prepared = RaceAnnouncement.prepare(race, now).orElseThrow();
+        assertThat(prepared.raceId()).isEqualTo("race-456");
+        assertThat(prepared.humanLaps()).hasSize(1);
+        assertThat(prepared.humanLaps().get(0).name()).isEqualTo("McRod");
+        assertThat(prepared.humanLaps().get(0).points()).hasSize(1);
+        assertThat(prepared.humanLaps().get(0).points().get(0).position()).isEqualTo(2);
+    }
 }
