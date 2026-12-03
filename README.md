@@ -17,7 +17,7 @@ This fork of [cauld/race_mgr](https://github.com/cauld/race_mgr) brings the stac
 - **Live timing**, **Records**, driver pages, shareable race pages, **penalties** and video links, championship rules (dropped rounds, adjustments, teams).
 - **Server & Steam reachability monitoring**: live status badge in the top header bar (`Checking Steam…`, `Online · Steam`, `Backend Up · Not on Steam`, `Server Offline`) backed by Valve's Steam Master Server API, plus Discord alerts for backend boot, Steam reachability, server offline, race results, and rotation activation.
 - **Restart the game server from Race day** when it runs in its own container, optionally from round 1 ([details](#game-server-that-runs-somewhere-else-eg-its-own-container-on-a-nas)).
-- **Admins and stewards** with their own sign-ins, or **pluggable OIDC / SSO** behind `oauth2-proxy` (Synology SSO, Keycloak, Authentik, etc.) with role mapping by user/group ([details](#sign-in-with-synology)).
+- **Admins and stewards** with their own sign-ins, or **pluggable OIDC / SSO** behind `oauth2-proxy` (Keycloak, Authentik, Synology SSO, etc.) with role mapping by user/group ([details](#sign-in-with-sso)).
 - **Runs in Docker containers**: ready-made images (Race Manager, MongoDB, optional game server container, or alongside an external game server container on any Linux host or NAS) with [backup scripts](#backups) ([Docker guide](#running-in-docker-linux--wine) · [NAS guide](#on-a-synology-nas)).
 - **Hardened & patched**: Spring Boot 4, Java 21, React 19, MUI 9, Vite 8 — all backend and frontend dependencies bumped with all known security vulnerabilities resolved as of the release date (November 2026); HttpOnly session cookies with CSRF protection, deny-by-default routes, rate-limited logins, Secure cookies and HSTS behind an HTTPS proxy.
 - **Tested**: 154 Java tests, 51 web UI tests, and an end-to-end suite with a real browser, MongoDB and a stand-in game server, run on every push.
@@ -47,7 +47,7 @@ On a phone: ![The leaderboard on a phone](screenshots/mobile_home.png)
 *(Screenshots of the racing look, made from the committed sample races: `E2E_SCREENSHOTS=folder npm test` in `e2e/`.)*
 
 ### Contents
-[Highlights](#highlights-of-this-fork) · [Demos](#demos) · [Installation](#installationupgrade) · [Web UI access](#accessing-the-web-ui) · [Docker](#running-in-docker-linux--wine) · [Championships](#championships--scoring) · [Live session](#live-session) · [Game server elsewhere](#game-server-that-runs-somewhere-else-eg-its-own-container-on-a-nas) · [Admin tools](#admin-tools) · [Admins and stewards](#admins-and-stewards) · [Sign in with Synology](#sign-in-with-synology) · [Discord](#discord-notifications) · [Sector times](#sector-times-and-lap-by-lap-pace-optional-ams2_stats-addon) · [Backups](#backups) · [Settings (environment variables)](#windows-environment-variables) · [Developer setup](#developer-setup) · [API](#api-endpoints)
+[Highlights](#highlights-of-this-fork) · [Demos](#demos) · [Installation](#installationupgrade) · [Web UI access](#accessing-the-web-ui) · [Docker](#running-in-docker-linux--wine) · [Championships](#championships--scoring) · [Live session](#live-session) · [Game server elsewhere](#game-server-that-runs-somewhere-else-eg-its-own-container-on-a-nas) · [Admin tools](#admin-tools) · [Admins and stewards](#admins-and-stewards) · [Sign in with SSO](#sign-in-with-sso) · [Discord](#discord-notifications) · [Sector times](#sector-times-and-lap-by-lap-pace-optional-ams2_stats-addon) · [Backups](#backups) · [Settings (environment variables)](#windows-environment-variables) · [Developer setup](#developer-setup) · [API](#api-endpoints)
   
 ### Demos
  - Here is a [demo video](https://www.youtube.com/watch?v=Kuyp4uOb0OQ&t=13s) of Race Manager Server in action.
@@ -186,7 +186,7 @@ Tested only on paper so far: nothing here has been run on a Synology yet. It nee
    If your game server keeps `server.cfg` outside its folder and mounts it on its own (a line like `- /volume1/docker/ams2-server/server.cfg:/home/steam/ams2_server/server.cfg` in its compose file), the copy inside the folder is just an empty placeholder: uncomment the matching `server.cfg` line in Race Manager's compose file so it edits the real one.
 4. Container Manager → **Project** → Create, pick that folder and the compose file. It pulls the images and starts Race Manager and MongoDB. Race Manager listens on the NAS's `127.0.0.1:8080`.
 5. Race Manager reaches the game server's API at `127.0.0.1:9000` because the compose file uses the host network; that works when the game server container uses the host network too. If it doesn't, set `RM_GAMESERVER_HOST` to the NAS address and give it the API user and password (`RM_GAMESERVER_USER` / `RM_GAMESERVER_PASSWORD` in the compose file).
-6. For friends, use DSM's reverse proxy (Control Panel → Login Portal → Advanced → Reverse Proxy) to give `localhost:18080` (your `RM_PORT`) an HTTPS name, and set `RM_COOKIE_SECURE=true`. To have friends sign in with their DSM accounts, see [Sign in with Synology](#sign-in-with-synology).
+6. For friends, use DSM's reverse proxy (Control Panel → Login Portal → Advanced → Reverse Proxy) to give `localhost:18080` (your `RM_PORT`) an HTTPS name, and set `RM_COOKIE_SECURE=true`. To have friends sign in with an OIDC identity provider (such as Synology SSO, Keycloak, or Authentik), see [Sign in with SSO](#sign-in-with-sso).
 7. Back up MongoDB regularly with `docker/backup-mongo.sh` from a Task Scheduler job (run it as root; first `export COMPOSE_FILE=docker/docker-compose.external-server.yml`).
 
 ## Admin tools
@@ -221,27 +221,27 @@ The account from `RM_ADMIN_USER` is the **owner**. Under *Manage Server → Admi
 
 Changing someone's role, resetting their password or removing them takes effect immediately: a removed or reset person is signed out at once. Everything people do is in the activity log under their own name. The rules are enforced by the server per URL (`WebSecurityConfig`): a new admin endpoint needs the admin role until it is explicitly listed for stewards, and the pages simply hide what a role can't use. If the database can't be read, only the owner can sign in. If the owner forgets the password, `RM_ADMIN_PASSWORD_RESET=true` as before.
 
-### Sign in with Synology
+### Sign in with SSO
 
-On a Synology NAS that runs **SSO Server**, friends can sign in with their DSM account instead of a Race Manager password. `docker/docker-compose.sso-proxy.yml` runs [oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/) in front of Race Manager: nobody gets to the site without signing in to Synology first, and Race Manager turns that sign-in into a role.
+Behind an OpenID Connect (OIDC) identity provider (such as Keycloak, Authentik, Authelia, or Synology **SSO Server**), friends can sign in with their SSO account instead of a Race Manager password. `docker/docker-compose.sso-proxy.yml` runs [oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/) in front of Race Manager: nobody gets to the site without signing in to your identity provider first, and Race Manager turns that sign-in into a role.
 
-1. In SSO Server add an OIDC application with the redirect URI `https://race.yourname.synology.me:<port>/oauth2/callback`, and note its application ID and secret.
-2. Put the proxy compose file in its own project folder with a `.env` as described at the top of the file, start it, and check on the NAS that `curl -sI http://127.0.0.1:4182/` answers `302` towards the SSO Server.
-3. Point the DSM reverse proxy rule for Race Manager at `localhost:4182` instead of Race Manager's port.
+1. In your OIDC provider, register an application with the redirect URI `https://<your-racemgr-host>/oauth2/callback`, and note its client ID, client secret, and issuer URL.
+2. Put the proxy compose file in its own project folder with a `.env` as described at the top of the file, start it, and check on the host that `curl -sI http://127.0.0.1:4182/` answers `302` towards your identity provider.
+3. Point your reverse proxy rule for Race Manager at `localhost:4182` instead of Race Manager's port.
 4. In Race Manager's `.env`:
    ```
-   RM_SSO_ISSUER=https://yourname.synology.me:4931/webman/sso
-   RM_SSO_CLIENT_ID=<the application ID>
-   RM_SSO_ADMINS=alice            # DSM user names, comma separated
+   RM_SSO_ISSUER=https://sso.example.com/realms/main   # e.g. https://yourname.synology.me:4931/webman/sso
+   RM_SSO_CLIENT_ID=<the client ID>
+   RM_SSO_ADMINS=alice            # SSO user names, comma separated
    RM_SSO_STEWARDS=bob,carol
-   RM_SSO_ADMIN_GROUPS=           # or DSM groups, e.g. racemgr-admins
+   RM_SSO_ADMIN_GROUPS=           # or OIDC groups, e.g. racemgr-admins
    RM_SSO_STEWARD_GROUPS=
    ```
-   and recreate the container (Container Manager: *Build*).
+   and recreate the container.
 
-The login page then has **Sign in with Synology**. Race Manager checks the token's signature against the SSO Server's published keys, its issuer, that it was issued to this application, and that it hasn't expired; a header alone never signs anyone in. People appear as `synology:<user>` in the activity log. The role is worked out again on every request from the current `RM_SSO_*` settings, so taking someone off the list (and recreating the container) ends their access. Nobody becomes the owner this way: that stays the `RM_ADMIN_USER` account, which keeps working, as do the Race Manager accounts. Synology users change their password in DSM.
+The login page then has **Sign in with SSO**. Race Manager checks the token's signature against the provider's published keys, its issuer, that it was issued to this application, and that it hasn't expired; a header alone never signs anyone in. People appear as `sso:<user>` in the activity log. The role is worked out again on every request from the current `RM_SSO_*` settings, so taking someone off the list (and recreating the container) ends their access. Nobody becomes the owner this way: that stays the `RM_ADMIN_USER` account, which keeps working, as do the Race Manager accounts. SSO users change their password with their identity provider.
 
-Race Manager has to reach the SSO Server at `RM_SSO_ISSUER`. If the NAS can't reach its own public name, uncomment the `extra_hosts` lines in both compose files.
+Race Manager has to reach the OIDC provider at `RM_SSO_ISSUER`. If the host can't reach its own public name, uncomment the `extra_hosts` lines in both compose files.
 
 ## Discord notifications
 

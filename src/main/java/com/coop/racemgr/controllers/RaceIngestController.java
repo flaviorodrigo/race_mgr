@@ -188,7 +188,7 @@ public class RaceIngestController {
         }
         String uniqueName = raceSessionRepository.findByName(name) == null
                 ? name
-                : name + " (" + owner.replace("synology:", "") + ")";
+                : name + " (" + owner.replace(com.coop.racemgr.security.OIDCSSO.PREFIX, "") + ")";
         RaceSession existingWithSuffix = raceSessionRepository.findByNameAndOwner(uniqueName, owner);
         if (existingWithSuffix != null) {
             return existingWithSuffix;

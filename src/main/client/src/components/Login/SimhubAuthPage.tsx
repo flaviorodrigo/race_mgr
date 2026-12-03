@@ -21,7 +21,7 @@ const isLocalCallback = (raw: string | null): raw is string => {
 	}
 };
 
-// Browser handoff for SimHub: once signed in (via Synology SSO or password), sends the user's JWT back to localhost
+// Browser handoff for SimHub: once signed in (via SSO or password), sends the user's JWT back to localhost
 const SimhubAuthPage: React.FC = () => {
 	const [params] = useSearchParams();
 	const callback = params.get('callback');
@@ -73,7 +73,7 @@ const SimhubAuthPage: React.FC = () => {
 			{status === 'login' && (
 				<>
 					<Typography variant="body2" color="text.secondary" sx={{mb: 2}}>
-						Sign in first (with Synology SSO or your Race Manager account), then return to this tab or click Sign in again from SimHub.
+						Sign in first (with SSO or your Race Manager account), then return to this tab or click Sign in again from SimHub.
 					</Typography>
 					<Button variant="contained" component={RouterLink} to="/login">Sign in</Button>
 				</>

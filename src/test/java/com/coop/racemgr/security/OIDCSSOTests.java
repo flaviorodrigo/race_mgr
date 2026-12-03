@@ -51,8 +51,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 })
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-class SynologySsoTests {
-    static final String ISSUER = "https://nas.example:4931/webman/sso";
+class OIDCSSOTests {
+    static final String ISSUER = "https://sso.example/realms/main";
     static final String CLIENT = "racemgr-client";
     static final KeyPair KEYS = keys();
     static final KeyPair OTHER_KEYS = keys();
@@ -61,10 +61,10 @@ class SynologySsoTests {
     static class TrustTestKey {
         @Bean
         @Primary
-        SynologySso testSso() {
+        OIDCSSO testSSO() {
             NimbusJwtDecoder decoder = NimbusJwtDecoder.withPublicKey((RSAPublicKey) KEYS.getPublic()).build();
-            decoder.setJwtValidator(SynologySso.validator(ISSUER, CLIENT));
-            return new SynologySso(ISSUER, CLIENT, "Alice", "bob", "racemgr-admins", "racemgr-stewards", decoder);
+            decoder.setJwtValidator(OIDCSSO.validator(ISSUER, CLIENT));
+            return new OIDCSSO(ISSUER, CLIENT, "Alice", "bob", "racemgr-admins", "racemgr-stewards", decoder);
         }
     }
 
@@ -132,11 +132,11 @@ class SynologySsoTests {
     }
 
     @Test
-    void listedDsmUsersAndGroupsGetTheirRole() throws Exception {
+    void listedSSOUsersAndGroupsGetTheirRole() throws Exception {
         Cookie alice = session(idToken("alice", null));
         String me = mvc.perform(get("/api/v1/admin/me").cookie(alice)).andReturn().getResponse().getContentAsString();
-        assertThat(me).contains("synology:alice").contains("ADMIN");
-        // An admin page works, and keeps working while the proxy sends a (later expired) Synology token along
+        assertThat(me).contains("sso:alice").contains("ADMIN");
+        // An admin page works, and keeps working while the proxy sends a (later expired) OIDC token along
         assertThat(mvc.perform(get("/api/v1/admin/audit").cookie(alice)
                 .header("Authorization", "Bearer " + idToken("alice", null))).andReturn().getResponse().getStatus()).isEqualTo(200);
 
@@ -145,18 +145,18 @@ class SynologySsoTests {
         assertThat(mvc.perform(get("/api/v1/admin/audit").cookie(bob)).andReturn().getResponse().getStatus()).isEqualTo(403);
 
         // Groups, with or without a domain part
-        Cookie carol = session(idToken("carol", List.of("racemgr-admins@nas")));
+        Cookie carol = session(idToken("carol", List.of("racemgr-admins@domain")));
         assertThat(mvc.perform(get("/api/v1/admin/audit").cookie(carol)).andReturn().getResponse().getStatus()).isEqualTo(200);
         Cookie dave = session(idToken("dave", List.of("Racemgr-Stewards")));
         assertThat(mvc.perform(get("/api/v1/admin/audit").cookie(dave)).andReturn().getResponse().getStatus()).isEqualTo(403);
 
-        // Nobody becomes the owner through Synology
+        // Nobody becomes the owner through SSO
         assertThat(mvc.perform(get("/api/v1/admin/users").cookie(alice)).andReturn().getResponse().getStatus()).isEqualTo(403);
     }
 
     @Test
     void unlistedExpiredForgedOrForeignTokensGetNoSession() throws Exception {
-        // Signed in to Synology, but no Race Manager role
+        // Signed in to SSO, but no Race Manager role
         assertThat(mvc.perform(ssoLogin(idToken("eve", List.of("users")))).andReturn().getResponse().getStatus()).isEqualTo(403);
 
         Instant later = Instant.now().plusSeconds(180);
@@ -164,7 +164,7 @@ class SynologySsoTests {
         List<String> refused = List.of(
                 idToken(KEYS, ISSUER, CLIENT, "alice", null, past),                        // expired
                 idToken(OTHER_KEYS, ISSUER, CLIENT, "alice", null, later),                 // signed by someone else
-                idToken(KEYS, "https://elsewhere/webman/sso", CLIENT, "alice", null, later), // another issuer
+                idToken(KEYS, "https://elsewhere/realms/main", CLIENT, "alice", null, later), // another issuer
                 idToken(KEYS, ISSUER, "another-app", "alice", null, later),                // issued to another app
                 "not-a-token");
         for (String token : refused) {
@@ -175,27 +175,27 @@ class SynologySsoTests {
         }
         assertThat(mvc.perform(ssoLogin(null)).andReturn().getResponse().getStatus()).isEqualTo(401);
 
-        // A Synology token is never a Race Manager session by itself
+        // An OIDC token is never a Race Manager session by itself
         assertThat(mvc.perform(get("/api/v1/admin/me").header("Authorization", "Bearer " + idToken("alice", null)))
                 .andReturn().getResponse().getStatus()).isEqualTo(401);
         // and the password form can't be used to sign in as an SSO user
         Cookie x = xsrf();
         assertThat(mvc.perform(post("/api/v1/authenticate").cookie(x).header("X-XSRF-TOKEN", x.getValue())
-                .contentType("application/json").content("{\"username\":\"synology:alice\",\"password\":\"\"}"))
+                .contentType("application/json").content("{\"username\":\"sso:alice\",\"password\":\"\"}"))
                 .andReturn().getResponse().getStatus()).isIn(400, 401);
     }
 
     @Test
-    void theLoginPageCanTellWhetherSynologySignInIsOn() throws Exception {
+    void theLoginPageCanTellWhetherSSOSignInIsOn() throws Exception {
         assertThat(mvc.perform(get("/api/v1/sso")).andReturn().getResponse().getContentAsString()).contains("\"enabled\":true");
     }
 
     @Test
     void rolesComeFromTheCurrentSettings() {
-        var sso = new SynologySso(ISSUER, CLIENT, "alice", "", "", "racemgr-stewards", null);
+        var sso = new OIDCSSO(ISSUER, CLIENT, "alice", "", "", "racemgr-stewards", null);
         assertThat(sso.roleFor("ALICE", List.of())).isEqualTo(AdminRole.ADMIN);
         assertThat(sso.roleFor("zed", List.of("racemgr-stewards"))).isEqualTo(AdminRole.STEWARD);
         assertThat(sso.roleFor("zed", List.of("other"))).isNull();
-        assertThat(new SynologySso("", "", "alice", "", "", "", null).roleFor("alice", List.of())).isNull();
+        assertThat(new OIDCSSO("", "", "alice", "", "", "", null).roleFor("alice", List.of())).isNull();
     }
 }
