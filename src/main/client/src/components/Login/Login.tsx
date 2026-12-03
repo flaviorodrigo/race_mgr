@@ -28,17 +28,17 @@ const Login = (props:ILoginProps) => {
 	const [userName, setUserName] = useState('');
 	const [password, setPassword] = useState('');
 	const [errorMessage, setErrorMessage] = useState('');
-	const [ssoEnabled, setSsoEnabled] = useState(false);
+	const [ssoEnabled, setSSOEnabled] = useState(false);
 	const [searchParams] = useSearchParams();
 	const ssoReturn = searchParams.get('sso') === '1';
 	const ssoTried = useRef(false);
 
-	// Sign in with the Synology account the sign-in proxy already knows. Its token only lasts minutes, so when it
-	// is too old, go through Synology once more (/oauth2/start is the proxy's) and come back here to finish.
-	const handleSsoLogin = async (afterFreshSignIn: boolean) => {
+	// Sign in with the SSO account the sign-in proxy already knows. Its token can be short-lived, so when it
+	// is too old, go through the proxy once more (/oauth2/start) and come back here to finish.
+	const handleSSOLogin = async (afterFreshSignIn: boolean) => {
 		setLoading(true);
 		setErrorMessage('');
-		const {result, message} = await new RaceMgrApi().doSsoLogin();
+		const {result, message} = await new RaceMgrApi().doSSOLogin();
 		if (result === 'OK') {
 			props.setIsAuthenticated(true);
 			return;
@@ -51,16 +51,16 @@ const Login = (props:ILoginProps) => {
 
 		setLoading(false);
 		setErrorMessage(result === 'FRESH'
-			? 'The Synology sign-in did not reach Race Manager. Check that the sign-in proxy passes it on (--pass-authorization-header=true).'
-			: message ?? 'Synology sign-in failed');
+			? 'The SSO sign-in did not reach Race Manager. Check that the sign-in proxy passes it on (--pass-authorization-header=true).'
+			: message ?? 'SSO sign-in failed');
 	};
 
 	useEffect(() => {
 		new RaceMgrApi().ssoEnabled().then(enabled => {
-			setSsoEnabled(enabled);
+			setSSOEnabled(enabled);
 			if (enabled && ssoReturn && !ssoTried.current && !props.isAuthenticated) {
 				ssoTried.current = true;
-				handleSsoLogin(true);
+				handleSSOLogin(true);
 			}
 		});
 	}, []);
@@ -108,7 +108,7 @@ const Login = (props:ILoginProps) => {
 
 				{ssoEnabled && <>
 					<Typography variant="subtitle1" align="left" gutterBottom={true} sx={{maxWidth: 500}}>
-						<Button variant="contained" onClick={() => handleSsoLogin(false)}>Sign in with Synology</Button>
+						<Button variant="contained" onClick={() => handleSSOLogin(false)}>Sign in with SSO</Button>
 					</Typography>
 					<Divider sx={{maxWidth: 500, my: 2}}>or with a Race Manager account</Divider>
 				</>}

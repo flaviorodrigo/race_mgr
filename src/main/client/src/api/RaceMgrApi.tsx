@@ -91,7 +91,7 @@ export default class RaceMgrApi {
 		});
 	}
 
-	// Whether the login page offers "Sign in with Synology" (RM_SSO_ISSUER and RM_SSO_CLIENT_ID are set)
+	// Whether the login page offers "Sign in with SSO" (RM_SSO_ISSUER and RM_SSO_CLIENT_ID are set)
 	public async ssoEnabled(): Promise<boolean> {
 		try {
 			const response = await axios({method: 'get', url: `${this.BASE_API_URL_WITH_VERSION}/sso`});
@@ -101,9 +101,9 @@ export default class RaceMgrApi {
 		}
 	}
 
-	// Turns the Synology sign-in the proxy forwards into a Race Manager session. 'FRESH' means the forwarded
-	// sign-in is missing or too old (the SSO Server's tokens only last minutes): sign in with Synology again.
-	public async doSsoLogin(): Promise<{result: 'OK' | 'FRESH' | 'ERROR', message?: string}> {
+	// Turns the OIDC sign-in the proxy forwards into a Race Manager session. 'FRESH' means the forwarded
+	// sign-in is missing or too old (provider tokens can be short-lived): sign in with SSO again.
+	public async doSSOLogin(): Promise<{result: 'OK' | 'FRESH' | 'ERROR', message?: string}> {
 		const config: AxiosRequestConfig = {method: 'post', url: `${this.BASE_API_URL_WITH_VERSION}/sso/login`};
 		await this.setXsrfTokenIfNeeded(config);
 		try {
