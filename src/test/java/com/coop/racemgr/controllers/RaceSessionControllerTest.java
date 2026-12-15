@@ -2,6 +2,7 @@ package com.coop.racemgr.controllers;
 
 import com.coop.racemgr.audit.AuditLog;
 import com.coop.racemgr.model.RaceSession;
+import com.coop.racemgr.notify.DiscordNotifier;
 import com.coop.racemgr.repositories.RaceSessionRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -20,6 +21,7 @@ class RaceSessionControllerTest {
     void closeAndReopenSessionUpdatesClosedStateAndWinner() {
         var repo = mock(RaceSessionRepository.class);
         var auditLog = mock(AuditLog.class);
+        var discord = mock(DiscordNotifier.class);
 
         var session = new RaceSession("Marcelo Celebration", new ArrayList<>());
         session.setId("sess-1");
@@ -28,10 +30,13 @@ class RaceSessionControllerTest {
         var controller = new RaceSessionController();
         ReflectionTestUtils.setField(controller, "raceSessionRepository", repo);
         ReflectionTestUtils.setField(controller, "auditLog", auditLog);
+        ReflectionTestUtils.setField(controller, "discordNotifier", discord);
 
         var req = new RaceSessionController.CloseSessionRequest();
         req.setWinnerName("McRod");
         req.setWinnerPoints(75);
+        var humans = java.util.List.of(new DiscordNotifier.HumanStanding("McRod", 1, 75, 3, 3, 3));
+        req.setHumanStandings(humans);
         var auth = new UsernamePasswordAuthenticationToken("admin", "pw");
 
         var closeResp = controller.closeRaceSession("sess-1", req, auth);
@@ -41,6 +46,7 @@ class RaceSessionControllerTest {
         assertThat(session.getWinnerName()).isEqualTo("McRod");
         assertThat(session.getWinnerPoints()).isEqualTo(75);
         verify(auditLog).record("admin", "session closed", "Marcelo Celebration -> McRod");
+        verify(discord).sessionClosed("Marcelo Celebration", "McRod", 75, humans);
 
         var reopenResp = controller.reopenRaceSession("sess-1", auth);
         assertThat(reopenResp.getStatusCode()).isEqualTo(HttpStatus.OK);

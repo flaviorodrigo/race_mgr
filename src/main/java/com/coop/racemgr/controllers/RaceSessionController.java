@@ -5,6 +5,7 @@ import com.coop.racemgr.audit.AuditLog;
 import com.coop.racemgr.gameserver.GameServerProxy;
 import com.coop.racemgr.model.RaceSession;
 import com.coop.racemgr.model.ScoringConfig;
+import com.coop.racemgr.notify.DiscordNotifier;
 import com.coop.racemgr.repositories.RaceSessionRepository;
 import com.coop.racemgr.utils.RacemgrUtils;
 import lombok.Data;
@@ -18,6 +19,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.ArrayList;
+import java.util.List;
 
 @RestController
 public class RaceSessionController {
@@ -26,6 +28,9 @@ public class RaceSessionController {
 
     @Autowired
     private AuditLog auditLog;
+
+    @Autowired(required = false)
+    private DiscordNotifier discordNotifier;
 
     private GameServerProxy gameServerProxy = new GameServerProxy();
 
@@ -47,6 +52,7 @@ public class RaceSessionController {
     public static class CloseSessionRequest {
         private String winnerName;
         private Integer winnerPoints;
+        private List<DiscordNotifier.HumanStanding> humanStandings;
     }
 
     // The built-in formula is stored as "no scoring" so old and new sessions look the same
@@ -146,6 +152,13 @@ public class RaceSessionController {
             raceSessionRepository.save(rs);
             auditLog.record(authentication.getName(), "session closed",
                     rs.getName() + (winner != null ? " -> " + winner : ""));
+            if (discordNotifier != null) {
+                discordNotifier.sessionClosed(
+                        rs.getName(),
+                        winner,
+                        pts,
+                        request != null && request.humanStandings != null ? request.humanStandings : List.of());
+            }
             return ResponseHandler.generateResponse("Successfully closed race session!", HttpStatus.OK, rs);
         } catch (Exception e) {
             logger.error(e);

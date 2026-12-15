@@ -48,7 +48,7 @@ import Backdrop from '@mui/material/Backdrop';
 import CircularProgress from '@mui/material/CircularProgress';
 import ServerConfigError from '../ErrorStates/ServerConfigError';
 import {computeStandings} from '../../utils/standings';
-import {closeRaceSession, reopenRaceSession} from '../Live/adminApi';
+import {closeRaceSession, IHumanStanding, reopenRaceSession} from '../Live/adminApi';
 import {useRole} from '../Live/useRole';
 
 export const defaultAdvancedFilter:IAdvancedFilter = {
@@ -86,13 +86,63 @@ const LeaderBoard:React.FC = () => {
 	const voidedCount = filteredRaces.length - scoredRaces.length;
 	const leaderRow = scoredRaces.length > 0 ? computeStandings(scoredRaces, scoring).rows[0] : undefined;
 
+	const buildHumanStandings = (): Array<IHumanStanding> => {
+		if (scoredRaces.length === 0) {
+			return [];
+		}
+
+		const humanNames = new Set<string>();
+		for (const race of scoredRaces) {
+			for (const rr of race.raceResults) {
+				if (rr.isPlayer) {
+					humanNames.add(rr.driverName);
+				}
+			}
+		}
+
+		const standings = computeStandings(scoredRaces, scoring).rows;
+		const result: Array<IHumanStanding> = [];
+		standings.forEach((row, idx) => {
+			if (!humanNames.has(row.name)) {
+				return;
+			}
+
+			let wins = 0;
+			let podiums = 0;
+			let raceCount = 0;
+			for (const race of scoredRaces) {
+				const rr = race.raceResults.find(x => x.driverName === row.name);
+				if (rr) {
+					raceCount++;
+					if (rr.finishPosition === 1) {
+						wins++;
+					}
+
+					if (rr.finishPosition >= 1 && rr.finishPosition <= 3) {
+						podiums++;
+					}
+				}
+			}
+
+			result.push({
+				name: row.name,
+				rank: idx + 1,
+				points: row.total,
+				wins,
+				podiums,
+				races: raceCount,
+			});
+		});
+		return result;
+	};
+
 	const handleCloseSession = async () => {
 		if (!selectedSessionId || selectedSessionId === 'All') {
 			return;
 		}
 
 		setClosingBusy(true);
-		const res = await closeRaceSession(selectedSessionId, leaderRow?.name ?? null, leaderRow?.total ?? null);
+		const res = await closeRaceSession(selectedSessionId, leaderRow?.name ?? null, leaderRow?.total ?? null, buildHumanStandings());
 		setClosingBusy(false);
 		setCloseDialogOpen(false);
 		if (res.ok) {
