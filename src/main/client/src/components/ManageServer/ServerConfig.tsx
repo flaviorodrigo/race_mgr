@@ -37,6 +37,15 @@ const ServerConfig = () => {
 
 	const dispatch = useDispatch();
 
+	const openSessions = (sessions?.sessions ?? []).filter((td: any) => !td.closed);
+	const selectedOpenSessionId = openSessions.some((td: any) => td.id === sessions.selectedSessionId) ? sessions.selectedSessionId : '';
+
+	useEffect(() => {
+		if (sessions.selectedSessionId && !openSessions.some((td: any) => td.id === sessions.selectedSessionId)) {
+			dispatch(setSelectedSessionId(openSessions[0]?.id ?? ''));
+		}
+	}, [sessions.selectedSessionId, sessions.sessions, dispatch]);
+
 	useEffect(() => {
 		dispatch(getSessions());
 		dispatch(getRotations());
@@ -63,12 +72,12 @@ const ServerConfig = () => {
 						<Select
 							labelId="session-select"
 							id="session-select"
-							value={sessions.selectedSessionId}
+							value={selectedOpenSessionId}
 							label="Session"
 							onChange={handleSessionChange}
 						>
 
-							{sessions?.sessions?.map(td => <MenuItem key={td.id} value={td.id}>{ td.name}</MenuItem>)}
+							{openSessions.map((td: any) => <MenuItem key={td.id} value={td.id}>{td.name}</MenuItem>)}
 						</Select>
 					</FormControl>
 				</Grid>

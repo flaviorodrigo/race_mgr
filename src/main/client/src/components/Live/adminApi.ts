@@ -73,6 +73,10 @@ export const fetchGameLog = (count: number) => call<Array<ILogEvent>>({url: `/ga
 export const saveRaceVideo = (raceId: string, url: string) => call({url: `/race/events/${raceId}/video`, method: 'put', data: {url}});
 export const saveRacePenalties = (raceId: string, penalties: Array<IPenalty>) =>
 	call({url: `/race/events/${raceId}/penalties`, method: 'put', data: {penalties}});
+export const closeRaceSession = (id: string, winnerName?: string | null, winnerPoints?: number | null) =>
+	call({url: `/race/session/${id}/close`, method: 'post', data: {winnerName: winnerName ?? null, winnerPoints: winnerPoints ?? null}});
+export const reopenRaceSession = (id: string) =>
+	call({url: `/race/session/${id}/reopen`, method: 'post'});
 
 export interface IAdminUser {
 	username: string,

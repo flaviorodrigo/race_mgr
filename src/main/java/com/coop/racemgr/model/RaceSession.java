@@ -18,6 +18,10 @@ public class RaceSession {
     public Long created;
     public Long updated;
     public Boolean active;
+    public Boolean closed;
+    public Long closedAt;
+    public String winnerName;
+    public Integer winnerPoints;
     public Boolean singlePlayer;
     public String owner;
     // Null means the built-in points formula

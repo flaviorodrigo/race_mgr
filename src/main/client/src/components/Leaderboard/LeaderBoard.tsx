@@ -33,10 +33,23 @@ import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
+import Button from '@mui/material/Button';
+import Chip from '@mui/material/Chip';
+import Alert from '@mui/material/Alert';
+import Dialog from '@mui/material/Dialog';
+import DialogTitle from '@mui/material/DialogTitle';
+import DialogContent from '@mui/material/DialogContent';
+import DialogActions from '@mui/material/DialogActions';
+import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
+import LockIcon from '@mui/icons-material/Lock';
+import LockOpenIcon from '@mui/icons-material/LockOpen';
 
 import Backdrop from '@mui/material/Backdrop';
 import CircularProgress from '@mui/material/CircularProgress';
 import ServerConfigError from '../ErrorStates/ServerConfigError';
+import {computeStandings} from '../../utils/standings';
+import {closeRaceSession, reopenRaceSession} from '../Live/adminApi';
+import {useRole} from '../Live/useRole';
 
 export const defaultAdvancedFilter:IAdvancedFilter = {
 	humanPlayers: [0, 32],
@@ -61,11 +74,44 @@ const LeaderBoard:React.FC = () => {
 	const [races, setRaces] = useState<IRace[]>([]);
 	const [filteredRaces, setFilteredRaces] = useState<IRace[]>([]);
 	const [refresh, setRefresh] = useState(0);
+	const [closeDialogOpen, setCloseDialogOpen] = useState(false);
+	const [closingBusy, setClosingBusy] = useState(false);
 
-	const scoring = sessions.sessions?.find((s: any) => s.id === selectedSessionId)?.scoring ?? null;
+	const {role} = useRole();
+	const isAdmin = role === 'ADMIN';
+	const selectedSession = sessions.sessions?.find((s: any) => s.id === selectedSessionId);
+	const scoring = selectedSession?.scoring ?? null;
 	// Voided races stay in the list but don't count
 	const scoredRaces = filteredRaces.filter(r => !r.voided);
 	const voidedCount = filteredRaces.length - scoredRaces.length;
+	const leaderRow = scoredRaces.length > 0 ? computeStandings(scoredRaces, scoring).rows[0] : undefined;
+
+	const handleCloseSession = async () => {
+		if (!selectedSessionId || selectedSessionId === 'All') {
+			return;
+		}
+
+		setClosingBusy(true);
+		const res = await closeRaceSession(selectedSessionId, leaderRow?.name ?? null, leaderRow?.total ?? null);
+		setClosingBusy(false);
+		setCloseDialogOpen(false);
+		if (res.ok) {
+			dispatch(getSessions());
+		}
+	};
+
+	const handleReopenSession = async () => {
+		if (!selectedSessionId || selectedSessionId === 'All') {
+			return;
+		}
+
+		setClosingBusy(true);
+		const res = await reopenRaceSession(selectedSessionId);
+		setClosingBusy(false);
+		if (res.ok) {
+			dispatch(getSessions());
+		}
+	};
 
 	useEffect(() => {
 		dispatch(getServerStatus());
@@ -134,9 +180,26 @@ const LeaderBoard:React.FC = () => {
 					flexDirection: 'column',
 				}}>
 					<Typography variant="overline" align="left" color="text.secondary" sx={{lineHeight: 1.5}}>Leader Board</Typography>
-					<Typography variant="h5" component="h2" align="left" gutterBottom={true}>
-						{sessions.sessions?.find((x: any) => x.id === selectedSessionId)?.name ?? 'Leader Board'}
-					</Typography>
+					<Stack direction="row" spacing={2} sx={{alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', mb: 1}}>
+						<Stack direction="row" spacing={1.5} sx={{alignItems: 'center'}}>
+							<Typography variant="h5" component="h2" align="left">
+								{selectedSession?.name ?? 'Leader Board'}
+							</Typography>
+							{selectedSession?.closed && <Chip icon={<LockIcon />} label="Closed" size="small" color="default" />}
+						</Stack>
+						{isAdmin && selectedSession && selectedSessionId !== 'All' && (
+							selectedSession.closed
+								? <Button size="small" variant="outlined" startIcon={<LockOpenIcon />} disabled={closingBusy} onClick={handleReopenSession}>Reopen Session</Button>
+								: <Button size="small" variant="contained" startIcon={<LockIcon />} disabled={closingBusy} onClick={() => setCloseDialogOpen(true)}>Close Session</Button>
+						)}
+					</Stack>
+					{selectedSession?.closed && (
+						<Alert icon={<EmojiEventsIcon fontSize="inherit" />} severity="success" sx={{mb: 2}}>
+							{selectedSession.winnerName
+								? <>Session closed — Champion: <strong>{selectedSession.winnerName}</strong>{selectedSession.winnerPoints !== null && selectedSession.winnerPoints !== undefined ? ` (${selectedSession.winnerPoints} pts)` : ''}</>
+								: 'Session closed — Final standings.'}
+						</Alert>
+					)}
 
 					<Typography variant="subtitle1" align="left" gutterBottom={true}>
 						<SessionsFilter
@@ -202,6 +265,25 @@ const LeaderBoard:React.FC = () => {
 					</Stack>
 					}
 					< AdvancedFiltersDialog open={advancedFilterIsOpen} setOpen={setAdvancedFilterIsOpen} advancedFilters={advancedFilters} setAdvancedFilters={setAdvancedFilters} />
+					<Dialog open={closeDialogOpen} onClose={() => !closingBusy && setCloseDialogOpen(false)} maxWidth="xs" fullWidth>
+						<DialogTitle>Close Session</DialogTitle>
+						<DialogContent>
+							<Typography variant="body2" sx={{mb: 1.5}}>
+								Close <strong>{selectedSession?.name}</strong> and lock in the final standings?
+							</Typography>
+							{leaderRow
+								? <Alert icon={<EmojiEventsIcon fontSize="inherit" />} severity="info">
+									Winner: <strong>{leaderRow.name}</strong> ({leaderRow.total} pts)
+								</Alert>
+								: <Alert severity="warning">No scored races found yet; the session will be closed without a winner.</Alert>}
+						</DialogContent>
+						<DialogActions>
+							<Button onClick={() => setCloseDialogOpen(false)} disabled={closingBusy}>Cancel</Button>
+							<Button variant="contained" onClick={handleCloseSession} disabled={closingBusy}>
+								{leaderRow ? 'Close & Crown Winner' : 'Close Session'}
+							</Button>
+						</DialogActions>
+					</Dialog>
 					<Backdrop
 						sx={{color: '#fff', zIndex: theme => theme.zIndex.drawer + 1}}
 						open={ fetchingData || serverConfig.isLoading || sessions.isLoading || rotations.isLoading }

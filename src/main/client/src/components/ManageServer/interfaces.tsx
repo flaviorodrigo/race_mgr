@@ -10,6 +10,10 @@ export interface ISession {
 	name: string,
 	startDate: number, // Epoch
 	finished: boolean,
+	closed?: boolean,
+	closedAt?: number | null,
+	winnerName?: string | null,
+	winnerPoints?: number | null,
 	scoring?: IScoring | null
 }
 
