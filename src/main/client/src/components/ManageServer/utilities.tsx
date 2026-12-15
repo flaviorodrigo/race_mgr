@@ -298,6 +298,10 @@ const mapSessionDataToSessionObject = (data:Array<any>):Array<ISession> => {
 		name: d.name,
 		startDate: d.created,
 		finished: true,
+		closed: Boolean(d.closed),
+		closedAt: d.closedAt ?? null,
+		winnerName: d.winnerName ?? null,
+		winnerPoints: d.winnerPoints ?? null,
 		scoring: d.scoring ?? null,
 	}));
 
