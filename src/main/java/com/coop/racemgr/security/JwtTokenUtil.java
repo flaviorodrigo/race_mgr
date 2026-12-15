@@ -76,12 +76,12 @@ public class JwtTokenUtil {
                 .compact();
     }
 
-    // A session for someone signed in with Synology: "synology:<user>" plus their DSM groups at sign-in, so the
+    // A session for someone signed in with SSO: "sso:<user>" plus their groups at sign-in, so the
     // role can be worked out on every request from the current settings.
-    public String generateSsoToken(String username, java.util.List<String> groups) {
+    public String generateSSOToken(String username, java.util.List<String> groups) {
         long now = System.currentTimeMillis();
         return Jwts.builder()
-                .subject(SynologySso.PREFIX + username)
+                .subject(OIDCSSO.PREFIX + username)
                 .claim(CREDENTIAL_VERSION, 0L)
                 .claim(GROUPS, groups)
                 .issuedAt(new Date(now))
