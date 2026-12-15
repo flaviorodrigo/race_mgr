@@ -41,10 +41,11 @@ const ServerConfig = () => {
 	const selectedOpenSessionId = openSessions.some((td: any) => td.id === sessions.selectedSessionId) ? sessions.selectedSessionId : '';
 
 	useEffect(() => {
-		if (sessions.selectedSessionId && !openSessions.some((td: any) => td.id === sessions.selectedSessionId)) {
+		if (!sessions.isLoading && (sessions.sessions?.length ?? 0) > 0 && sessions.selectedSessionId
+			&& !openSessions.some((td: any) => td.id === sessions.selectedSessionId)) {
 			dispatch(setSelectedSessionId(openSessions[0]?.id ?? ''));
 		}
-	}, [sessions.selectedSessionId, sessions.sessions, dispatch]);
+	}, [sessions.isLoading, sessions.selectedSessionId, sessions.sessions, dispatch]);
 
 	useEffect(() => {
 		dispatch(getSessions());
