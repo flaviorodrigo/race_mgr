@@ -226,4 +226,26 @@ class DiscordNotifierTest {
         assertThat(prepared.humanLaps().get(0).points()).hasSize(1);
         assertThat(prepared.humanLaps().get(0).points().get(0).position()).isEqualTo(2);
     }
+
+    @Test
+    void postsCelebrationWhenSessionClosesWithHumanStandings() throws Exception {
+        var notifier = new DiscordNotifier(
+                "http://127.0.0.1:" + server.getAddress().getPort() + "/api/webhooks/1/token",
+                "https://race.example.com/",
+                false);
+        notifier.sessionClosed("Marcelo Celebration", "McRod", 75, List.of(
+                new DiscordNotifier.HumanStanding("McRod", 1, 75, 3, 3, 3),
+                new DiscordNotifier.HumanStanding("Marcelo", 4, 36, 0, 1, 3)));
+        assertThat(notifier.drain(5)).isTrue();
+
+        assertThat(bodies).hasSize(1);
+        JsonNode body = JsonMapper.shared().readTree(bodies.get(0));
+        String title = body.path("embeds").get(0).path("title").asString();
+        String desc = body.path("embeds").get(0).path("description").asString();
+        assertThat(title).contains("Championship Complete").contains("Marcelo Celebration");
+        assertThat(desc).contains("Congratulations McRod!").contains("75 pts")
+                .contains("🥇 **McRod** — 75 pts · 3 wins · 3 podiums (3 races)")
+                .contains("#4 **Marcelo** — 36 pts · 0 wins · 1 podium (3 races)")
+                .contains("https://race.example.com");
+    }
 }

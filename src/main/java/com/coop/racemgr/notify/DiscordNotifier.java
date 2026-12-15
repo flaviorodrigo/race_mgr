@@ -40,6 +40,7 @@ public class DiscordNotifier {
     private static final int MAX_NAME = 32;
     private static final int COLOR_RED = 0xff2800;
     private static final int COLOR_AMBER = 0xf59e0b;
+    private static final int COLOR_GOLD = 0xf5c518;
     private static final int COLOR_GREEN = 0x2e7d32;
     private static final int COLOR_GREY = 0x757575;
 
@@ -116,6 +117,8 @@ public class DiscordNotifier {
 
     public record RotationRound(String track, String vehicleClass, Integer raceLaps, Integer qualifyMinutes, Integer aiDifficulty) {}
 
+    public record HumanStanding(String name, int rank, int points, int wins, int podiums, int races) {}
+
     public void raceFinished(String track, int rounds, List<Result> results) {
         raceFinished(null, track, rounds, results, List.of());
     }
@@ -155,6 +158,52 @@ public class DiscordNotifier {
         } else {
             post(payload);
         }
+    }
+
+    public void sessionClosed(String sessionName, String winnerName, Integer winnerPoints, List<HumanStanding> humanStandings) {
+        if (!isEnabled()) {
+            return;
+        }
+        String title = (sessionName == null || sessionName.isBlank())
+                ? "🏆 Championship Complete"
+                : "🏆 Championship Complete · " + clean(sessionName);
+        StringBuilder desc = new StringBuilder();
+        String champion = (winnerName != null && !winnerName.isBlank())
+                ? winnerName
+                : (humanStandings != null && !humanStandings.isEmpty() ? humanStandings.get(0).name() : null);
+        if (champion != null && !champion.isBlank()) {
+            desc.append("🎉 **Congratulations ").append(clean(champion)).append("!**");
+            if (winnerPoints != null) {
+                desc.append(" — **").append(winnerPoints).append(" pts**");
+            }
+            desc.append('\n');
+        }
+        if (humanStandings != null && !humanStandings.isEmpty()) {
+            if (!desc.isEmpty()) {
+                desc.append('\n');
+            }
+            desc.append("**Human Drivers Results:**\n");
+            String[] medals = {"🥇", "🥈", "🥉"};
+            for (HumanStanding h : humanStandings) {
+                String badge = h.rank() >= 1 && h.rank() <= 3 ? medals[h.rank() - 1] : "#" + h.rank();
+                desc.append(badge).append(" **").append(clean(h.name())).append("** — ")
+                        .append(h.points()).append(" pts · ")
+                        .append(h.wins()).append(h.wins() == 1 ? " win" : " wins").append(" · ")
+                        .append(h.podiums()).append(h.podiums() == 1 ? " podium" : " podiums")
+                        .append(" (").append(h.races()).append(h.races() == 1 ? " race)" : " races)")
+                        .append('\n');
+            }
+        }
+        if (!publicUrl.isEmpty()) {
+            desc.append('\n').append("[View Leaderboard in Race Manager](").append(publicUrl).append(')');
+        }
+        Map<String, Object> payload = embed(title, desc.toString().trim(), COLOR_GOLD);
+        if (!publicUrl.isEmpty()) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> embedObj = ((List<Map<String, Object>>) payload.get("embeds")).get(0);
+            embedObj.put("url", publicUrl);
+        }
+        post(payload);
     }
 
     public void serverState(boolean online) {

@@ -48,6 +48,7 @@ services:
       RM_STATS_TIMEZONE: ${RM_STATS_TIMEZONE:-}
       # Optional Discord notifications
       RM_DISCORD_WEBHOOK_URL: ${RM_DISCORD_WEBHOOK_URL:-}
+      RM_PUBLIC_URL: ${RM_PUBLIC_URL:-}
       # Optional "Sign in with Synology" behind docker/docker-compose.sso-proxy.yml (see the README)
       RM_SSO_ISSUER: ${RM_SSO_ISSUER:-}
       RM_SSO_CLIENT_ID: ${RM_SSO_CLIENT_ID:-}
